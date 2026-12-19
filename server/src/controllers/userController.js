@@ -437,7 +437,7 @@ exports.deleteUser = async (req, res, next) => {
   }
 };
 
-// @desc    ساخت کاربر جدید و تخصیص خودکار نقش (توسط مدیر ارشد)
+// @desc    ساخت کاربر جدید و تخصیص خودکار نقش + پروفایل تخصصی
 // @route   POST /api/users
 // @access  Private (فقط admin)
 exports.createUser = async (req, res, next) => {
@@ -465,13 +465,12 @@ exports.createUser = async (req, res, next) => {
       nationalId,
       phone,
       email,
-      role, // برای سازگاری با فیلدهای قدیمی
+      role,
       password: password || nationalId,
       isActive: true,
     });
 
     // ۲. نگاشت نقش انتخابی فرانت‌اند به نام نقش در جدول roles
-    // نکته: در سیستم جدید، معلمان و معاونان زیرمجموعه نقش 'staff' هستند
     const roleMapping = {
       admin: 'admin',
       principal: 'principal',
@@ -491,22 +490,13 @@ exports.createUser = async (req, res, next) => {
       });
     }
 
-    // ۳. پیدا کردن یک زیرنقش (SubRole) پیش‌فرض مناسب
-    let targetSubRole = null;
-    if (role === 'teacher') {
-      // تلاش برای یافتن اولین زیرنقش فعال (مثلاً 'دبیر' یا 'هنرآموز')
-      targetSubRole = await SubRole.findOne({ 
-        where: { roleId: dbRole.id, isActive: true },
-        order: [['sortOrder', 'ASC']] 
-      });
-    } else {
-      targetSubRole = await SubRole.findOne({ 
-        where: { roleId: dbRole.id, isActive: true },
-        order: [['sortOrder', 'ASC']]
-      });
-    }
+    // ۳. پیدا کردن زیرنقش پیش‌فرض
+    let targetSubRole = await SubRole.findOne({ 
+      where: { roleId: dbRole.id, isActive: true },
+      order: [['sortOrder', 'ASC']] 
+    });
 
-    // ۴. ایجاد رکورد حیاتی در جدول user_roles (بدون این، کاربر نمی‌تواند لاگین کند!)
+    // ۴. ایجاد رکورد در جدول user_roles
     await UserRole.create({
       userId: user.id,
       roleId: dbRole.id,
@@ -514,7 +504,47 @@ exports.createUser = async (req, res, next) => {
       isActive: true,
     });
 
-    // ۵. ثبت در لاگ تغییرات (Audit Log)
+    // ۵. ⭐ ساخت خودکار پروفایل تخصصی بر اساس نقش
+    if (role === 'teacher') {
+      // تفکیک نام و نام خانوادگی
+      const nameParts = name.trim().split(' ');
+      const firstName = nameParts[0] || name;
+      const lastName = nameParts.slice(1).join(' ') || '';
+      
+      await Teacher.create({
+        userId: user.id,
+        firstName,
+        lastName,
+        nationalId,
+        phone: phone || null,
+        specialization: 'تعیین نشده', // بعداً قابل ویرایش است
+        type: 'دبیر', // پیش‌فرض
+        status: 'فعال',
+      });
+    } else if (role === 'student') {
+      const nameParts = name.trim().split(' ');
+      const firstName = nameParts[0] || name;
+      const lastName = nameParts.slice(1).join(' ') || '';
+      
+      await Student.create({
+        userId: user.id,
+        firstName,
+        lastName,
+        nationalId,
+        phone: phone || null,
+        grade: 'دهم', // پیش‌فرض
+        enrollmentDate: new Date().toISOString().split('T')[0],
+        status: 'فعال',
+      });
+    } else if (role === 'parent') {
+      await ParentProfile.create({
+        userId: user.id,
+        relation: 'پدر', // پیش‌فرض
+        isActive: true,
+      });
+    }
+
+    // ۶. ثبت در لاگ تغییرات
     const { logAction } = require('../utils/auditLogger');
     await logAction({
       userId: req.user.id,
@@ -525,7 +555,7 @@ exports.createUser = async (req, res, next) => {
       req,
     });
 
-    // ۶. بازگرداندن اطلاعات کاربر به‌روز شده
+    // ۷. بازگرداندن اطلاعات کاربر به‌روز شده
     const fullUser = await User.findByPk(user.id, {
       include: [
         { model: Student, as: 'studentProfile', attributes: ['id', 'firstName', 'lastName', 'nationalId', 'grade'] },
@@ -547,7 +577,7 @@ exports.createUser = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      message: 'کاربر با موفقیت ایجاد و نقش‌دهی شد. اکنون می‌تواند وارد سامانه شود.',
+      message: 'کاربر با موفقیت ایجاد شد و پروفایل تخصصی او نیز ساخته شد.',
       data: userResponse(fullUser),
     });
   } catch (error) {

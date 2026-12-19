@@ -547,3 +547,63 @@ export const settingsAPI = {
     return response.data;
   },
 };
+
+// ============= Schedules API =============
+export const schedulesAPI = {
+  getAll: async (params?: { semesterId?: string; fieldId?: string; gradeLevel?: string; teacherId?: string; locationId?: string }) => {
+    const response = await api.get('/schedules', { params });
+    return response.data;
+  },
+  getById: async (id: string) => {
+    const response = await api.get(`/schedules/${id}`);
+    return response.data;
+  },
+  create: async (data: {
+    semesterId: string;
+    dayOfWeek: string;
+    periodId: string;
+    weekParity?: 'both' | 'even' | 'odd';
+    courseId: string;
+    teacherId: string;
+    coTeacherId?: string | null;
+    locationId: string;
+    gradeLevel: string;
+    fieldId: string;
+    notes?: string;
+  }) => {
+    const response = await api.post('/schedules', data);
+    return response.data;
+  },
+  update: async (id: string, data: any) => {
+    const response = await api.put(`/schedules/${id}`, data);
+    return response.data;
+  },
+  delete: async (id: string) => {
+    const response = await api.delete(`/schedules/${id}`);
+    return response.data;
+  },
+};
+
+// ============= Periods API =============
+export const periodsAPI = {
+  getAll: async (params?: { isActive?: boolean }) => {
+    const response = await api.get('/periods', { params });
+    return response.data;
+  },
+  getById: async (id: string) => {
+    const response = await api.get(`/periods/${id}`);
+    return response.data;
+  },
+  create: async (data: { name: string; order: number; startTime: string; endTime: string; isActive?: boolean }) => {
+    const response = await api.post('/periods', data);
+    return response.data;
+  },
+  update: async (id: string, data: { name?: string; order?: number; startTime?: string; endTime?: string; isActive?: boolean }) => {
+    const response = await api.put(`/periods/${id}`, data);
+    return response.data;
+  },
+  delete: async (id: string) => {
+    const response = await api.delete(`/periods/${id}`);
+    return response.data;
+  },
+};

@@ -32,6 +32,7 @@ import TeacherPanel from './components/panels/TeacherPanel';
 import StudentPanel from './components/panels/StudentPanel';
 import ParentPanel from './components/panels/ParentPanel';
 import UsersPage from './components/UsersPage';
+import SchedulesPage from './components/SchedulesPage';
 
 const PAGE_TITLES: Partial<Record<PageType, string>> = {
   dashboard: 'داشبورد',
@@ -188,7 +189,7 @@ const AppContent: React.FC = () => {
       case 'reports': return <ReportsPage />;
       case 'settings': return <SettingsPage />;
       case 'profile': return <ProfilePage />;
-      case 'schedule': return <SchedulePage />;
+      case 'schedule': return <SchedulesPage />;
       case 'assignments': return <AssignmentsPage />;
       case 'messages': return <MessagesPage />;
 
