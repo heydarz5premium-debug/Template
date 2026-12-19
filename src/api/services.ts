@@ -99,6 +99,10 @@ export const usersAPI = {
     const response = await api.delete(`/users/${id}`);
     return response.data;
   },
+  syncProfiles: async () => {
+    const response = await api.post('/users/sync-profiles');
+    return response.data;
+  },
 };
 
 // ============= Semesters API =============

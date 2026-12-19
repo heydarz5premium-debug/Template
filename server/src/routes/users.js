@@ -68,4 +68,10 @@ router.delete('/:id',
   userController.deleteUser
 );
 
+// ساخت پروفایل‌های گمشده (فقط admin)
+router.post('/sync-profiles',
+  authorize('admin'),
+  userController.syncUserProfiles
+);
+
 module.exports = router;

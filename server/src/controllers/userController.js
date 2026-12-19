@@ -104,7 +104,7 @@ exports.getUser = async (req, res, next) => {
   }
 };
 
-// @desc    به‌روزرسانی پایه کاربر
+// @desc    به‌روزرسانی پایه کاربر + ساخت خودکار پروفایل تخصصی در صورت نیاز
 // @route   PUT /api/users/:id
 exports.updateUser = async (req, res, next) => {
   try {
@@ -128,6 +128,56 @@ exports.updateUser = async (req, res, next) => {
     }
 
     await user.update(updates);
+
+    // ⭐ ساخت خودکار پروفایل تخصصی بر اساس نقش فعلی کاربر
+    const currentRole = user.role;
+    
+    if (currentRole === 'teacher') {
+      const existingTeacher = await Teacher.findOne({ where: { userId: user.id } });
+      if (!existingTeacher) {
+        const nameParts = user.name.trim().split(' ');
+        const firstName = nameParts[0] || user.name;
+        const lastName = nameParts.slice(1).join(' ') || '';
+        
+        await Teacher.create({
+          userId: user.id,
+          firstName,
+          lastName,
+          nationalId: user.nationalId,
+          phone: user.phone || null,
+          specialization: 'تعیین نشده',
+          type: 'دبیر',
+          status: 'فعال',
+        });
+      }
+    } else if (currentRole === 'student') {
+      const existingStudent = await Student.findOne({ where: { userId: user.id } });
+      if (!existingStudent) {
+        const nameParts = user.name.trim().split(' ');
+        const firstName = nameParts[0] || user.name;
+        const lastName = nameParts.slice(1).join(' ') || '';
+        
+        await Student.create({
+          userId: user.id,
+          firstName,
+          lastName,
+          nationalId: user.nationalId,
+          phone: user.phone || null,
+          grade: 'دهم',
+          enrollmentDate: new Date().toISOString().split('T')[0],
+          status: 'فعال',
+        });
+      }
+    } else if (currentRole === 'parent') {
+      const existingParent = await ParentProfile.findOne({ where: { userId: user.id } });
+      if (!existingParent) {
+        await ParentProfile.create({
+          userId: user.id,
+          relation: 'پدر',
+          isActive: true,
+        });
+      }
+    }
 
     const full = await User.findByPk(user.id, { include: buildInclude() });
     res.json({
@@ -579,6 +629,120 @@ exports.createUser = async (req, res, next) => {
       success: true,
       message: 'کاربر با موفقیت ایجاد شد و پروفایل تخصصی او نیز ساخته شد.',
       data: userResponse(fullUser),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    ساخت پروفایل‌های گمشده برای همه کاربران (Sync)
+// @route   POST /api/users/sync-profiles
+// @access  Private (فقط admin)
+exports.syncUserProfiles = async (req, res, next) => {
+  try {
+    const results = {
+      teachersCreated: 0,
+      studentsCreated: 0,
+      parentsCreated: 0,
+      errors: []
+    };
+
+    // ۱. ساخت پروفایل Teacher برای کاربرانی که نقش teacher دارند ولی پروفایل ندارند
+    const teachersWithoutProfile = await User.findAll({
+      where: { role: 'teacher' },
+      include: [{ model: Teacher, as: 'teacherProfile', required: false }],
+    });
+
+    for (const user of teachersWithoutProfile) {
+      if (!user.teacherProfile) {
+        try {
+          const nameParts = user.name.trim().split(' ');
+          const firstName = nameParts[0] || user.name;
+          const lastName = nameParts.slice(1).join(' ') || '';
+          
+          await Teacher.create({
+            userId: user.id,
+            firstName,
+            lastName,
+            nationalId: user.nationalId,
+            phone: user.phone || null,
+            specialization: 'تعیین نشده',
+            type: 'دبیر',
+            status: 'فعال',
+          });
+          results.teachersCreated++;
+        } catch (err) {
+          results.errors.push(`Teacher profile for user ${user.id}: ${err.message}`);
+        }
+      }
+    }
+
+    // ۲. ساخت پروفایل Student برای کاربرانی که نقش student دارند ولی پروفایل ندارند
+    const studentsWithoutProfile = await User.findAll({
+      where: { role: 'student' },
+      include: [{ model: Student, as: 'studentProfile', required: false }],
+    });
+
+    for (const user of studentsWithoutProfile) {
+      if (!user.studentProfile) {
+        try {
+          const nameParts = user.name.trim().split(' ');
+          const firstName = nameParts[0] || user.name;
+          const lastName = nameParts.slice(1).join(' ') || '';
+          
+          await Student.create({
+            userId: user.id,
+            firstName,
+            lastName,
+            nationalId: user.nationalId,
+            phone: user.phone || null,
+            grade: 'دهم',
+            enrollmentDate: new Date().toISOString().split('T')[0],
+            status: 'فعال',
+          });
+          results.studentsCreated++;
+        } catch (err) {
+          results.errors.push(`Student profile for user ${user.id}: ${err.message}`);
+        }
+      }
+    }
+
+    // ۳. ساخت پروفایل Parent برای کاربرانی که نقش parent دارند ولی پروفایل ندارند
+    const parentsWithoutProfile = await User.findAll({
+      where: { role: 'parent' },
+      include: [{ model: ParentProfile, as: 'parentProfile', required: false }],
+    });
+
+    for (const user of parentsWithoutProfile) {
+      if (!user.parentProfile) {
+        try {
+          await ParentProfile.create({
+            userId: user.id,
+            relation: 'پدر',
+            isActive: true,
+          });
+          results.parentsCreated++;
+        } catch (err) {
+          results.errors.push(`Parent profile for user ${user.id}: ${err.message}`);
+        }
+      }
+    }
+
+    // ۴. ثبت در Audit Log
+    const { logAction } = require('../utils/auditLogger');
+    await logAction({
+      userId: req.user.id,
+      action: 'users.sync_profiles',
+      entityType: 'User',
+      entityId: null,
+      newValues: results,
+      req,
+    });
+
+    res.json({
+      success: true,
+      message: 'پروفایل‌های گمشده با موفقیت ساخته شدند',
+      data: results
     });
   } catch (error) {
     next(error);
