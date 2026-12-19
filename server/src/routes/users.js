@@ -5,6 +5,12 @@ const { authenticate, authorize } = require('../middleware/auth');
 
 router.use(authenticate);
 
+// ساخت کاربر جدید (فقط admin)
+router.post('/',
+  authorize('admin'),
+  userController.createUser
+);
+
 // لیست و جزئیات
 router.get('/',
   authorize('admin', 'principal'),

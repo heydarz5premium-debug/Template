@@ -57,6 +57,12 @@ export const usersAPI = {
     const response = await api.get('/users', { params });
     return response.data;
   },
+  create: async (data: { 
+    name: string; nationalId: string; phone?: string; email?: string; role: string; password?: string 
+  }) => {
+    const response = await api.post('/users', data);
+    return response.data;
+  },
   getById: async (id: string) => {
     const response = await api.get(`/users/${id}`);
     return response.data;

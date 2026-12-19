@@ -31,6 +31,7 @@ const ADMIN_GROUPS: MenuGroup[] = [
     label: 'مدیریت کاربران',
     icon: 'fa-users',
     items: [
+      { key: 'users', label: 'کاربران سامانه', icon: 'fa-users-cog' },
       { key: 'students', label: 'دانش‌آموزان', icon: 'fa-user-graduate' },
       { key: 'teachers', label: 'دبیران و هنرآموزان', icon: 'fa-chalkboard-teacher' },
     ],

@@ -31,6 +31,7 @@ import VicePrincipalPanel from './components/panels/VicePrincipalPanel';
 import TeacherPanel from './components/panels/TeacherPanel';
 import StudentPanel from './components/panels/StudentPanel';
 import ParentPanel from './components/panels/ParentPanel';
+import UsersPage from './components/UsersPage';
 
 const PAGE_TITLES: Partial<Record<PageType, string>> = {
   dashboard: 'داشبورد',
@@ -57,6 +58,7 @@ const PAGE_TITLES: Partial<Record<PageType, string>> = {
   assignments: 'تکالیف',
   settings: 'تنظیمات',
   profile: 'پروفایل',
+  users: 'مدیریت کاربران',
 };
 
 const CURRENT_PAGE_KEY = 'current-page';
@@ -202,6 +204,8 @@ const AppContent: React.FC = () => {
       case 'disciplinary': return <ComingSoonPage title="موارد انضباطی" description="ثبت و مدیریت موارد انضباطی در فاز بعدی اضافه می‌شود" />;
       case 'gate-passes': return <ComingSoonPage title="ورود و خروج" description="ثبت ورود و خروج هنرجویان در فاز بعدی اضافه می‌شود" />;
       case 'student-groups': return <ComingSoonPage title="گروه‌های کارگاهی" description="مدیریت گروه‌بندی کارگاهی در فاز بعدی اضافه می‌شود" />;
+
+      case 'users': return <UsersPage />;
 
       default: return <Dashboard />;
     }

@@ -1,5 +1,5 @@
 const {
-  User, Student, Teacher, ParentProfile, ParentStudent
+  User, Student, Teacher, ParentProfile, ParentStudent, UserRole, Role, SubRole
 } = require('../models');
 const { Op } = require('sequelize');
 
@@ -56,9 +56,9 @@ exports.getAllUsers = async (req, res, next) => {
     if (search) {
       where[Op.or] = [
         { name: { [Op.iLike]: `%${search}%` } },
-        { username: { [Op.iLike]: `%${search}%` } },
         { email: { [Op.iLike]: `%${search}%` } },
-        { nationalId: { [Op.iLike]: `%${search}%` } }
+        { nationalId: { [Op.iLike]: `%${search}%` } },
+        { phone: { [Op.iLike]: `%${search}%` } }
       ];
     }
 
@@ -432,6 +432,124 @@ exports.deleteUser = async (req, res, next) => {
 
     await user.destroy();
     res.json({ success: true, message: 'کاربر حذف شد' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    ساخت کاربر جدید و تخصیص خودکار نقش (توسط مدیر ارشد)
+// @route   POST /api/users
+// @access  Private (فقط admin)
+exports.createUser = async (req, res, next) => {
+  try {
+    const { name, nationalId, phone, email, role, password } = req.body;
+
+    if (!name || !nationalId || !role) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'نام، کد ملی و نقش الزامی هستند' 
+      });
+    }
+
+    const existingUser = await User.findOne({ where: { nationalId } });
+    if (existingUser) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'این کد ملی قبلاً در سامانه ثبت شده است' 
+      });
+    }
+
+    // ۱. ساخت کاربر در جدول users
+    const user = await User.create({
+      name,
+      nationalId,
+      phone,
+      email,
+      role, // برای سازگاری با فیلدهای قدیمی
+      password: password || nationalId,
+      isActive: true,
+    });
+
+    // ۲. نگاشت نقش انتخابی فرانت‌اند به نام نقش در جدول roles
+    // نکته: در سیستم جدید، معلمان و معاونان زیرمجموعه نقش 'staff' هستند
+    const roleMapping = {
+      admin: 'admin',
+      principal: 'principal',
+      vice_principal: 'vice_principal',
+      teacher: 'staff', 
+      student: 'student',
+      parent: 'parent'
+    };
+
+    const dbRoleName = roleMapping[role] || 'staff';
+    const dbRole = await Role.findOne({ where: { name: dbRoleName, isActive: true } });
+    
+    if (!dbRole) {
+      return res.status(500).json({
+        success: false,
+        message: `نقش سیستمی '${dbRoleName}' یافت نشد. لطفاً ابتدا فرآیند Seed پایگاه داده را اجرا کنید.`
+      });
+    }
+
+    // ۳. پیدا کردن یک زیرنقش (SubRole) پیش‌فرض مناسب
+    let targetSubRole = null;
+    if (role === 'teacher') {
+      // تلاش برای یافتن اولین زیرنقش فعال (مثلاً 'دبیر' یا 'هنرآموز')
+      targetSubRole = await SubRole.findOne({ 
+        where: { roleId: dbRole.id, isActive: true },
+        order: [['sortOrder', 'ASC']] 
+      });
+    } else {
+      targetSubRole = await SubRole.findOne({ 
+        where: { roleId: dbRole.id, isActive: true },
+        order: [['sortOrder', 'ASC']]
+      });
+    }
+
+    // ۴. ایجاد رکورد حیاتی در جدول user_roles (بدون این، کاربر نمی‌تواند لاگین کند!)
+    await UserRole.create({
+      userId: user.id,
+      roleId: dbRole.id,
+      subRoleId: targetSubRole ? targetSubRole.id : null,
+      isActive: true,
+    });
+
+    // ۵. ثبت در لاگ تغییرات (Audit Log)
+    const { logAction } = require('../utils/auditLogger');
+    await logAction({
+      userId: req.user.id,
+      action: 'user.create',
+      entityType: 'User',
+      entityId: user.id,
+      newValues: { name, nationalId, role, assignedDbRole: dbRoleName },
+      req,
+    });
+
+    // ۶. بازگرداندن اطلاعات کاربر به‌روز شده
+    const fullUser = await User.findByPk(user.id, {
+      include: [
+        { model: Student, as: 'studentProfile', attributes: ['id', 'firstName', 'lastName', 'nationalId', 'grade'] },
+        { model: Teacher, as: 'teacherProfile', attributes: ['id', 'firstName', 'lastName', 'nationalId', 'type'] },
+        {
+          model: ParentProfile,
+          as: 'parentProfile',
+          include: [
+            {
+              model: Student,
+              as: 'children',
+              through: { attributes: ['isPrimary', 'relation', 'canPickup'] },
+              attributes: ['id', 'firstName', 'lastName', 'nationalId', 'grade']
+            }
+          ]
+        }
+      ]
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'کاربر با موفقیت ایجاد و نقش‌دهی شد. اکنون می‌تواند وارد سامانه شود.',
+      data: userResponse(fullUser),
+    });
   } catch (error) {
     next(error);
   }
