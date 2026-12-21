@@ -33,6 +33,7 @@ import StudentPanel from './components/panels/StudentPanel';
 import ParentPanel from './components/panels/ParentPanel';
 import UsersPage from './components/UsersPage';
 import SchedulesPage from './components/SchedulesPage';
+import PersonnelPage from './components/PersonnelPage';
 
 const PAGE_TITLES: Partial<Record<PageType, string>> = {
   dashboard: 'داشبورد',
@@ -60,6 +61,7 @@ const PAGE_TITLES: Partial<Record<PageType, string>> = {
   settings: 'تنظیمات',
   profile: 'پروفایل',
   users: 'مدیریت کاربران',
+  personnel: 'مدیریت جامع کاربران',
 };
 
 const CURRENT_PAGE_KEY = 'current-page';
@@ -207,6 +209,7 @@ const AppContent: React.FC = () => {
       case 'student-groups': return <ComingSoonPage title="گروه‌های کارگاهی" description="مدیریت گروه‌بندی کارگاهی در فاز بعدی اضافه می‌شود" />;
 
       case 'users': return <UsersPage />;
+      case 'personnel': return <PersonnelPage />;
 
       default: return <Dashboard />;
     }

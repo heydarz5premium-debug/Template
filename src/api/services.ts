@@ -611,3 +611,95 @@ export const periodsAPI = {
     return response.data;
   },
 };
+
+// ============= UserRoles API =============
+export const userRolesAPI = {
+  getAll: async (params?: { userId?: string; roleId?: string; isActive?: boolean }) => {
+    const response = await api.get('/userroles', { params });
+    return response.data;
+  },
+  getById: async (id: string) => {
+    const response = await api.get(`/userroles/${id}`);
+    return response.data;
+  },
+  create: async (data: {
+    userId: string;
+    roleId: string;
+    subRoleId?: string | null;
+    context?: any;
+    startDate?: string | null;
+    endDate?: string | null;
+    isActive?: boolean;
+    notes?: string;
+  }) => {
+    const response = await api.post('/userroles', data);
+    return response.data;
+  },
+  update: async (id: string, data: any) => {
+    const response = await api.put(`/userroles/${id}`, data);
+    return response.data;
+  },
+  delete: async (id: string) => {
+    const response = await api.delete(`/userroles/${id}`);
+    return response.data;
+  },
+};
+
+// ============= SubRoles API =============
+export const subRolesAPI = {
+  getAll: async (params?: { roleId?: string; isActive?: boolean }) => {
+    const response = await api.get('/subroles', { params });
+    return response.data;
+  },
+  getById: async (id: string) => {
+    const response = await api.get(`/subroles/${id}`);
+    return response.data;
+  },
+  create: async (data: {
+    roleId: string;
+    name: string;
+    description?: string;
+    permissions?: string[];
+    isActive?: boolean;
+    sortOrder?: number;
+  }) => {
+    const response = await api.post('/subroles', data);
+    return response.data;
+  },
+  update: async (id: string, data: any) => {
+    const response = await api.put(`/subroles/${id}`, data);
+    return response.data;
+  },
+  delete: async (id: string) => {
+    const response = await api.delete(`/subroles/${id}`);
+    return response.data;
+  },
+};
+
+// ============= Roles API =============
+export const rolesAPI = {
+  getAll: async (params?: { isActive?: boolean }) => {
+    const response = await api.get('/roles', { params });
+    return response.data;
+  },
+  getById: async (id: string) => {
+    const response = await api.get(`/roles/${id}`);
+    return response.data;
+  },
+};
+
+// ============= Permissions API =============
+export const permissionsAPI = {
+  getAll: async (params?: { category?: string; isActive?: boolean }) => {
+    const response = await api.get('/permissions', { params });
+    return response.data;
+  },
+};
+
+// ============= AuditLogs API =============
+export const auditLogsAPI = {
+  getAll: async (params?: { userId?: string; entityType?: string; action?: string; limit?: number }) => {
+    const response = await api.get('/audit-logs', { params });
+    return response.data;
+  },
+};

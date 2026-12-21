@@ -1,6 +1,8 @@
-const { Teacher, User, Course, Workshop } = require('../models');
+const { Op } = require('sequelize'); // بهتر است Op در بالای فایل باشد
+const { Teacher, User, Course, Workshop, UserRole } = require('../models');
 
-// @desc    دریافت همه اساتید
+
+// @desc    دریافت همه اساتید (فقط کسانی که حداقل یک نقش فعال دارند)
 // @route   GET /api/teachers
 // @access  Private
 exports.getAllTeachers = async (req, res, next) => {
@@ -9,9 +11,9 @@ exports.getAllTeachers = async (req, res, next) => {
 
     let where = {};
     if (status) where.status = status;
-    if (type) where.type = type; // جدید: فیلتر نوع
+    if (type) where.type = type;
+    
     if (search) {
-      const { Op } = require('sequelize');
       where[Op.or] = [
         { firstName: { [Op.iLike]: `%${search}%` } },
         { lastName: { [Op.iLike]: `%${search}%` } },
@@ -21,8 +23,26 @@ exports.getAllTeachers = async (req, res, next) => {
 
     const teachers = await Teacher.findAll({
       where,
+      distinct: true, // جلوگیری از تکرار رکوردها در صورت داشتن چند نقش فعال
       include: [
-        { model: User, as: 'user' },
+        {
+          model: User,
+          as: 'user',
+          required: true, // INNER JOIN: معلم حتماً باید کاربر مرتبط داشته باشد
+          where: {
+            isActive: true // حساب کاربری پایه باید فعال باشد
+          },
+          include: [
+            {
+              model: UserRole,
+              as: 'userRoles',
+              required: true, // INNER JOIN: کاربر حتماً باید حداقل یک نقش داشته باشد
+              where: {
+                isActive: true // و آن نقش باید فعال باشد
+              }
+            }
+          ]
+        },
         { model: Course, as: 'courses' },
         { model: Workshop, as: 'supervisedWorkshops' }
       ],
