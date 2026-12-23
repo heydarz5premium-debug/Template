@@ -55,7 +55,8 @@ exports.getAllUsers = async (req, res, next) => {
     // جستجو
     if (search) {
       where[Op.or] = [
-        { name: { [Op.iLike]: `%${search}%` } },
+        { firstName: { [Op.iLike]: `%${search}%` } },
+        { lastName: { [Op.iLike]: `%${search}%` } },
         { email: { [Op.iLike]: `%${search}%` } },
         { nationalId: { [Op.iLike]: `%${search}%` } },
         { phone: { [Op.iLike]: `%${search}%` } }
@@ -114,7 +115,7 @@ exports.updateUser = async (req, res, next) => {
     }
 
     // فیلدهای مجاز
-    const allowed = ['name', 'email', 'phone', 'nationalId'];
+    const allowed = ['firstName', 'lastName', 'email', 'phone', 'nationalId'];
     const updates = {};
     for (const key of allowed) {
       if (req.body[key] !== undefined) updates[key] = req.body[key];
@@ -462,12 +463,19 @@ exports.unlinkChild = async (req, res, next) => {
   }
 };
 
-// @desc    حذف کاربر
+// @desc    حذف کاربر + پاک‌سازی کامل پروفایل‌های وابسته
 // @route   DELETE /api/users/:id
 // @access  Private (فقط admin)
 exports.deleteUser = async (req, res, next) => {
   try {
-    const user = await User.findByPk(req.params.id);
+    const user = await User.findByPk(req.params.id, {
+      include: [
+        { model: Student, as: 'studentProfile' },
+        { model: Teacher, as: 'teacherProfile' },
+        { model: ParentProfile, as: 'parentProfile' },
+      ],
+    });
+
     if (!user) {
       return res.status(404).json({ success: false, message: 'کاربر یافت نشد' });
     }
@@ -480,8 +488,59 @@ exports.deleteUser = async (req, res, next) => {
       });
     }
 
+    // ⭐ پاک‌سازی پروفایل‌های وابسته قبل از حذف کاربر
+    // این کار برای جلوگیری از نقض constraint یونیک nationalId در جداول وابسته ضروری است
+    const deletedProfiles = {
+      student: false,
+      teacher: false,
+      parent: false,
+    };
+
+    try {
+      if (user.studentProfile) {
+        await user.studentProfile.destroy();
+        deletedProfiles.student = true;
+      }
+      if (user.teacherProfile) {
+        await user.teacherProfile.destroy();
+        deletedProfiles.teacher = true;
+      }
+      if (user.parentProfile) {
+        // حذف ابتدا اتصالات والد-هنرجو، سپس خود پروفایل
+        const { ParentStudent } = require('../models');
+        await ParentStudent.destroy({ where: { parentId: user.parentProfile.id } });
+        await user.parentProfile.destroy();
+        deletedProfiles.parent = true;
+      }
+    } catch (profileError) {
+      console.error('خطا در حذف پروفایل‌های وابسته:', profileError.message);
+      // ادامه می‌دهیم حتی اگر حذف پروفایل با خطا مواجه شود
+    }
+
+    // حذف خود کاربر (user_roles به صورت CASCADE خودکار پاک می‌شوند)
     await user.destroy();
-    res.json({ success: true, message: 'کاربر حذف شد' });
+
+    // ثبت در لاگ تغییرات
+    const { logAction } = require('../utils/auditLogger');
+    await logAction({
+      userId: req.user.id,
+      action: 'user.delete',
+      entityType: 'User',
+      entityId: user.id,
+      oldValues: { 
+        name: user.name, 
+        nationalId: user.nationalId, 
+        role: user.role,
+        deletedProfiles 
+      },
+      req,
+    });
+
+    res.json({ 
+      success: true, 
+      message: 'کاربر و تمام پروفایل‌های وابسته با موفقیت حذف شدند',
+      data: { deletedProfiles }
+    });
   } catch (error) {
     next(error);
   }
@@ -492,12 +551,21 @@ exports.deleteUser = async (req, res, next) => {
 // @access  Private (فقط admin)
 exports.createUser = async (req, res, next) => {
   try {
-    const { name, nationalId, phone, email, role, password } = req.body;
+    // ⭐ پشتیبانی از هر دو فرمت: name (قدیمی) و firstName/lastName (جدید)
+    let { firstName, lastName, name, nationalId, phone, email, role, password } = req.body;
 
-    if (!name || !nationalId || !role) {
+    // تبدیل name به firstName و lastName (برای سازگاری با کدهای قدیمی)
+    if (!firstName && !lastName && name) {
+      const parts = name.trim().split(' ');
+      firstName = parts[0] || name;
+      lastName = parts.slice(1).join(' ') || '';
+    }
+
+    // اعتبارسنجی فیلدهای الزامی
+    if (!firstName || !lastName || !nationalId || !role) {
       return res.status(400).json({ 
         success: false, 
-        message: 'نام، کد ملی و نقش الزامی هستند' 
+        message: 'نام، نام خانوادگی، کد ملی و نقش الزامی هستند' 
       });
     }
 
@@ -511,7 +579,8 @@ exports.createUser = async (req, res, next) => {
 
     // ۱. ساخت کاربر در جدول users
     const user = await User.create({
-      name,
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
       nationalId,
       phone,
       email,
@@ -524,7 +593,7 @@ exports.createUser = async (req, res, next) => {
     const roleMapping = {
       admin: 'admin',
       principal: 'principal',
-      vice_principal: 'vice_principal',
+      vice_principal: 'staff', 
       teacher: 'staff', 
       student: 'student',
       parent: 'parent'
@@ -554,42 +623,33 @@ exports.createUser = async (req, res, next) => {
       isActive: true,
     });
 
-    // ۵. ⭐ ساخت خودکار پروفایل تخصصی بر اساس نقش
+    // ۵. ساخت خودکار پروفایل تخصصی بر اساس نقش
     if (role === 'teacher') {
-      // تفکیک نام و نام خانوادگی
-      const nameParts = name.trim().split(' ');
-      const firstName = nameParts[0] || name;
-      const lastName = nameParts.slice(1).join(' ') || '';
-      
       await Teacher.create({
         userId: user.id,
-        firstName,
-        lastName,
+        firstName: user.firstName,
+        lastName: user.lastName,
         nationalId,
         phone: phone || null,
-        specialization: 'تعیین نشده', // بعداً قابل ویرایش است
-        type: 'دبیر', // پیش‌فرض
+        specialization: 'تعیین نشده',
+        type: 'دبیر',
         status: 'فعال',
       });
     } else if (role === 'student') {
-      const nameParts = name.trim().split(' ');
-      const firstName = nameParts[0] || name;
-      const lastName = nameParts.slice(1).join(' ') || '';
-      
       await Student.create({
         userId: user.id,
-        firstName,
-        lastName,
+        firstName: user.firstName,
+        lastName: user.lastName,
         nationalId,
         phone: phone || null,
-        grade: 'دهم', // پیش‌فرض
+        grade: 'دهم',
         enrollmentDate: new Date().toISOString().split('T')[0],
         status: 'فعال',
       });
     } else if (role === 'parent') {
       await ParentProfile.create({
         userId: user.id,
-        relation: 'پدر', // پیش‌فرض
+        relation: 'پدر',
         isActive: true,
       });
     }
@@ -601,7 +661,7 @@ exports.createUser = async (req, res, next) => {
       action: 'user.create',
       entityType: 'User',
       entityId: user.id,
-      newValues: { name, nationalId, role, assignedDbRole: dbRoleName },
+      newValues: { firstName, lastName, nationalId, role, assignedDbRole: dbRoleName },
       req,
     });
 

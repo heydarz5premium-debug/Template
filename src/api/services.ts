@@ -58,7 +58,7 @@ export const usersAPI = {
     return response.data;
   },
   create: async (data: { 
-    name: string; nationalId: string; phone?: string; email?: string; role: string; password?: string 
+    firstName: string; lastName: string; nationalId: string; phone?: string; email?: string; role: string; password?: string 
   }) => {
     const response = await api.post('/users', data);
     return response.data;
@@ -67,7 +67,7 @@ export const usersAPI = {
     const response = await api.get(`/users/${id}`);
     return response.data;
   },
-  update: async (id: string, data: { name?: string; email?: string; phone?: string; nationalId?: string }) => {
+  update: async (id: string, data: { firstName?: string; lastName?: string; email?: string; phone?: string; nationalId?: string }) => {
     const response = await api.put(`/users/${id}`, data);
     return response.data;
   },

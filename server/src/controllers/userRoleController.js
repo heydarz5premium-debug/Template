@@ -4,9 +4,9 @@ const { logAction } = require('../utils/auditLogger');
 
 // ============ Helper: بارگذاری کامل UserRole ============
 const FULL_INCLUDE = [
-  { model: User, as: 'user', attributes: ['id', 'nationalId', 'name', 'isActive'] },
+  { model: User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'nationalId', 'isActive'] },
   { model: Role, as: 'role', attributes: ['id', 'name', 'label'] },
-  { model: SubRole, as: 'subRole', attributes: ['id', 'name'] },
+  { model: SubRole, as: 'subRole', attributes: ['id', 'name'] }
 ];
 
 // ============ Helper: بررسی انتصاب تکراری ============
@@ -80,11 +80,13 @@ async function validateContext(roleName, context, targetUser) {
 }
 
 // @desc    لیست همه UserRoleها
-// @route   GET /api/userroles
+// @route   GET /api/user-roles (یا /api/userroles بسته به روت شما)
 // @access  admin, principal
 exports.getAllUserRoles = async (req, res, next) => {
   try {
     const { userId, roleId, subRoleId, isActive, search } = req.query;
+    const { Op } = require('sequelize');
+    const { UserRole, Role, SubRole, User } = require('../models');
 
     const where = {};
     if (userId) where.userId = userId;
@@ -92,26 +94,39 @@ exports.getAllUserRoles = async (req, res, next) => {
     if (subRoleId) where.subRoleId = subRoleId;
     if (isActive !== undefined) where.isActive = isActive === 'true';
 
-    const include = [...FULL_INCLUDE];
+    // ⭐ تعریف صریح include ها برای اطمینان از دریافت role و subRole
+    const include = [
+      { model: Role, as: 'role' },
+      { model: SubRole, as: 'subRole' },
+      { 
+        model: User, 
+        as: 'user',
+        attributes: ['id', 'firstName', 'lastName', 'nationalId', 'phone', 'email', 'role', 'isActive']
+      }
+    ];
+
+    // ⭐ اصلاح شرط جستجو: استفاده از firstName و lastName به جای name
     if (search) {
-      include[0] = {
-        ...include[0],
-        where: {
-          [Op.or]: [
-            { name: { [Op.iLike]: `%${search}%` } },
-            { nationalId: { [Op.iLike]: `%${search}%` } },
-          ],
-        },
+      include[2].where = {
+        [Op.or]: [
+          { firstName: { [Op.iLike]: `%${search}%` } },
+          { lastName: { [Op.iLike]: `%${search}%` } },
+          { nationalId: { [Op.iLike]: `%${search}%` } },
+        ],
       };
     }
 
     const userRoles = await UserRole.findAll({
       where,
       include,
-      order: [['createdAt', 'DESC']],
+      order: [['createdAt', 'DESC']]
     });
 
-    res.json({ success: true, count: userRoles.length, data: userRoles });
+    res.json({
+      success: true,
+      count: userRoles.length,
+      data: userRoles
+    });
   } catch (error) {
     next(error);
   }
@@ -309,7 +324,7 @@ exports.createUserRole = async (req, res, next) => {
       entityId: userRole.id,
       newValues: {
         targetUserNationalId: targetUser.nationalId,
-        targetUserName: targetUser.name,
+        targetUserName: `${targetUser.firstName} ${targetUser.lastName}`.trim(),
         roleName: role.name,
         subRoleName: subRole.name,
         context: ctxCheck.context,

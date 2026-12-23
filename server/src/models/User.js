@@ -8,7 +8,24 @@ module.exports = (sequelize) => {
       defaultValue: DataTypes.UUIDV4,
       primaryKey: true
     },
-    // ⭐ کد ملی، تنها شناسه لاگین (جایگزین username)
+    // ⭐ فیلدهای جدید: نام و نام خانوادگی جدا
+    firstName: {
+      type: DataTypes.STRING,
+      allowNull: false,
+      validate: {
+        notEmpty: { msg: 'نام الزامی است' }
+      }
+    },
+    lastName: {
+      type: DataTypes.STRING,
+      allowNull: false,
+      validate: {
+        notEmpty: { msg: 'نام خانوادگی الزامی است' }
+      }
+    },
+    // ⚠️ فیلد name حذف شد
+    
+    // ⭐ کد ملی، تنها شناسه لاگین
     nationalId: {
       type: DataTypes.STRING,
       allowNull: false,
@@ -29,11 +46,6 @@ module.exports = (sequelize) => {
         len: { args: [6, 100], msg: 'رمز عبور باید حداقل ۶ کاراکتر باشد' }
       }
     },
-    name: {
-      type: DataTypes.STRING,
-      allowNull: false,
-      validate: { notEmpty: { msg: 'نام الزامی است' } }
-    },
     email: {
       type: DataTypes.STRING,
       allowNull: true,
@@ -45,7 +57,6 @@ module.exports = (sequelize) => {
     },
 
     // ⚠️ DEPRECATED — برای سازگاری موقت تا Phase 6
-    // پس از Phase 6، از UserRole + Role استفاده کنید
     role: {
       type: DataTypes.ENUM('admin', 'principal', 'vice_principal', 'teacher', 'student', 'parent'),
       allowNull: true,
@@ -89,6 +100,11 @@ module.exports = (sequelize) => {
     }
   });
 
+  // ⭐ Virtual field: نام کامل (برای سازگاری با کدهای قدیمی)
+  User.prototype.getFullName = function () {
+    return `${this.firstName} ${this.lastName}`.trim();
+  };
+
   // متد بررسی رمز عبور
   User.prototype.comparePassword = async function (candidatePassword) {
     return await bcrypt.compare(candidatePassword, this.password);
@@ -104,10 +120,12 @@ module.exports = (sequelize) => {
     return [...new Set(roles)];
   };
 
-  // حذف رمز عبور از خروجی JSON
+  // حذف رمز عبور از خروجی JSON + اضافه کردن name مجازی
   User.prototype.toJSON = function () {
     const values = { ...this.get() };
     delete values.password;
+    // ⭐ اضافه کردن name مجازی برای سازگاری با فرانت‌اند قدیمی
+    values.name = `${values.firstName} ${values.lastName}`.trim();
     return values;
   };
 

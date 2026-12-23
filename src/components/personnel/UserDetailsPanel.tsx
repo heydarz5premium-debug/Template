@@ -101,11 +101,11 @@ const UserDetailsPanel: React.FC<UserDetailsPanelProps> = ({
       <div className="p-5 border-b border-slate-100 bg-gradient-to-l from-slate-50 to-white flex-shrink-0">
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center text-white font-bold text-2xl shadow-md">
-            {user.name?.[0] || '?'}
+            {user.firstName?.[0] || '?'}
           </div>
           <div className="flex-1">
             <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-              {user.name}
+              {user.firstName} {user.lastName}
               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${user.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${user.isActive ? 'bg-emerald-500' : 'bg-red-500'}`}></span>
                 {user.isActive ? 'فعال' : 'غیرفعال'}
@@ -134,7 +134,8 @@ const UserDetailsPanel: React.FC<UserDetailsPanelProps> = ({
           {openAccordions.info && (
             <div className="p-4 bg-white border-t border-slate-200">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {renderField('نام کامل', user.name)}
+                {renderField('نام', user.firstName)}
+                {renderField('نام خانوادگی', user.lastName)}
                 {renderField('کد ملی', user.nationalId)}
                 {renderField('شماره تماس', user.phone)}
                 {renderField('ایمیل', user.email)}
@@ -147,9 +148,10 @@ const UserDetailsPanel: React.FC<UserDetailsPanelProps> = ({
 
         {/* ۲. نقش‌ها و زیرنقش‌ها */}
         <div className="border border-slate-200 rounded-xl overflow-hidden">
-          <button
+          {/* ⭐ تغییر از button به div برای جلوگیری از خطای nesting */}
+          <div
             onClick={() => toggleAccordion('roles')}
-            className="w-full flex items-center justify-between p-4 bg-slate-50 hover:bg-slate-100 transition-colors"
+            className="w-full flex items-center justify-between p-4 bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <span className="font-bold text-slate-800 flex items-center gap-2">
               <i className="fas fa-shield-alt text-emerald-500"></i>
@@ -164,9 +166,11 @@ const UserDetailsPanel: React.FC<UserDetailsPanelProps> = ({
               </button>
               <i className={`fas fa-chevron-down text-slate-400 transition-transform duration-200 ${openAccordions.roles ? 'rotate-180' : ''}`}></i>
             </div>
-          </button>
+          </div>
+          
           {openAccordions.roles && (
             <div className="p-4 bg-white border-t border-slate-200 space-y-3">
+              {/* ... محتوای داخلی آکاردئون (بدون تغییر) ... */}
               {userRoles.length === 0 ? (
                 <div className="text-center py-6 text-slate-500 text-sm">
                   <i className="fas fa-shield-alt text-3xl text-slate-300 mb-2 block"></i>

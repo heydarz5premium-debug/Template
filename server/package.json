@@ -12,6 +12,7 @@
     "seed:phase3": "node src/utils/seed_phase3.js",
     "seed:userroles": "node src/utils/seed_userroles_phase4c.js",
     "seed:rbac": "node src/utils/seed_rbac.js",
+    "reset-db": "node reset-db.js",
     "migrate": "sequelize-cli db:migrate",
     "migrate:undo": "sequelize-cli db:migrate:undo",
     "migrate:undo:all": "sequelize-cli db:migrate:undo:all",

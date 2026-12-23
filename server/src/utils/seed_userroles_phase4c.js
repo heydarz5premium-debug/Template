@@ -11,35 +11,43 @@ const MAPPING = {
   parent:          { roleName: 'parent',    subRoleName: 'والدین' },
 };
 
+// ⭐ تابع کمکی برای دریافت نام کامل
+const getFullName = (user) => {
+  if (user.firstName && user.lastName) {
+    return `${user.firstName} ${user.lastName}`;
+  }
+  return user.name || 'نامشخص';
+};
+
 async function buildContext(roleName, user) {
   if (['admin', 'principal'].includes(roleName)) return null;
-
+  
   if (roleName === 'staff') {
     const teacher = await Teacher.findOne({ where: { userId: user.id } });
     return teacher ? { teacherId: teacher.id } : null;
   }
-
+  
   if (roleName === 'student') {
     const student = await Student.findOne({ where: { userId: user.id } });
     return student ? { studentId: student.id } : null;
   }
-
+  
   if (roleName === 'parent') {
     const parentProfile = await ParentProfile.findOne({ where: { userId: user.id } });
     if (!parentProfile) return { childStudentIds: [] };
+    
     const links = await ParentStudent.findAll({
       where: { parentId: parentProfile.id },
       attributes: ['studentId'],
     });
     return { childStudentIds: links.map((l) => l.studentId) };
   }
-
+  
   return null;
 }
 
 async function seedUserRoles() {
   console.log('\n🌱 Seed UserRoles (Phase 4c)...\n');
-
   try {
     const users = await User.findAll();
     console.log(`📌 ${users.length} کاربر یافت شد\n`);
@@ -49,7 +57,7 @@ async function seedUserRoles() {
     for (const user of users) {
       const mapping = MAPPING[user.role];
       if (!mapping) {
-        console.warn(`  ⚠️  کاربر ${user.nationalId} (${user.name}): role «${user.role}» نگاشت ندارد`);
+        console.warn(`  ⚠️  کاربر ${user.nationalId} (${getFullName(user)}): role «${user.role}» نگاشت ندارد`);
         errors++;
         continue;
       }
@@ -73,14 +81,15 @@ async function seedUserRoles() {
       const existing = await UserRole.findOne({
         where: { userId: user.id, roleId: role.id, subRoleId: subRole.id, isActive: true },
       });
+
       if (existing) {
-        console.log(`  ⏭️  ${user.nationalId} (${user.name}) → ${subRole.name}: از قبل موجود`);
+        console.log(`  ⏭️  ${user.nationalId} (${getFullName(user)}) → ${subRole.name}: از قبل موجود`);
         skipped++;
         continue;
       }
 
       const context = await buildContext(role.name, user);
-
+      
       await UserRole.create({
         userId: user.id,
         roleId: role.id,
@@ -89,15 +98,15 @@ async function seedUserRoles() {
         isActive: true,
       });
 
-      console.log(`  ✅ ${user.nationalId} (${user.name}) → ${role.label} / ${subRole.name}${context ? ` [context: ${JSON.stringify(context)}]` : ''}`);
+      console.log(`  ✅ ${user.nationalId} (${getFullName(user)}) → ${role.label} / ${subRole.name}${context ? ` [context: ${JSON.stringify(context)}]` : ''}`);
       created++;
     }
 
     console.log(`\n📊 خلاصه: ${created} جدید، ${skipped} از قبل موجود${errors > 0 ? `, ${errors} خطا` : ''}`);
-
+    
     const total = await UserRole.count();
     console.log(`\n📈 تعداد کل UserRoleها در DB: ${total}\n`);
-
+    
     process.exit(0);
   } catch (error) {
     console.error('\n❌ خطا:', error);

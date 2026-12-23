@@ -1,12 +1,11 @@
 // seed_phase2.js — داده‌های پایه فاز ۲
-// اجرا: npm run seed:phase2
-// ایدمپوتنت: اجرای چندباره، داده تکراری نمی‌سازد
+// شامل: نیمسال، رشته‌ها، زنگ‌ها
+// (ساختمان و مکان‌ها در seed_phase3.js ساخته می‌شوند)
 
-const { sequelize, Semester, Building, Location, Field, Period } = require('../models');
+const { sequelize, Semester, Field, Period } = require('../models');
 
 async function seedPhase2() {
-  console.log('\n🌱 شروع seed فاز ۲...\n');
-
+  console.log('\n🌱 شروع seed فاز ۲ (نیمسال، رشته‌ها، زنگ‌ها)...\n');
   try {
     // ============ ۱. نیمسال ============
     const [semester, semesterCreated] = await Semester.findOrCreate({
@@ -26,20 +25,7 @@ async function seedPhase2() {
     });
     console.log(semesterCreated ? '✅ نیمسال ایجاد شد:' : '⏭️  نیمسال موجود بود:', semester.name);
 
-    // ============ ۲. ساختمان ============
-    const [building, buildingCreated] = await Building.findOrCreate({
-      where: { name: 'پردیس مرکزی' },
-      defaults: {
-        name: 'پردیس مرکزی',
-        address: 'آذربایجان‌غربی | خوی | میدان شیخ‌نوایی',
-        floors: 2,
-        description: 'ساختمان اصلی هنرستان شهید رجایی',
-        isActive: true
-      }
-    });
-    console.log(buildingCreated ? '✅ ساختمان ایجاد شد:' : '⏭️  ساختمان موجود بود:', building.name);
-
-    // ============ ۳. رشته‌ها ============
+    // ============ ۲. رشته‌ها ============
     const fieldsData = [
       // صنعت
       { name: 'الکتروتکنیک', branch: 'صنعت', group: 'برق و رایانه' },
@@ -70,7 +56,7 @@ async function seedPhase2() {
     }
     console.log(`✅ رشته‌ها: ${fieldsCreatedCount} جدید، ${fieldsData.length - fieldsCreatedCount} از قبل موجود`);
 
-    // ============ ۴. زنگ‌ها ============
+    // ============ ۳. زنگ‌ها ============
     const periodsData = [
       { name: 'زنگ اول', order: 1, startTime: '08:00', endTime: '09:30' },
       { name: 'زنگ دوم', order: 2, startTime: '09:40', endTime: '11:10' },
@@ -88,78 +74,13 @@ async function seedPhase2() {
     }
     console.log(`✅ زنگ‌ها: ${periodsCreatedCount} جدید، ${periodsData.length - periodsCreatedCount} از قبل موجود`);
 
-    // ============ ۵. مکان‌ها ============
-    const locationsData = [
-      // طبقه اول (کلاس‌های تئوری)
-      { name: '201', code: 'R-201', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '202', code: 'R-202', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '203', code: 'R-203', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '204', code: 'R-204', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '205', code: 'R-205', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '206', code: 'R-206', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '207', code: 'R-207', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '208', code: 'R-208', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '209', code: 'R-209', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '210', code: 'R-210', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '211', code: 'R-211', type: 'کلاس', floor: 1, capacity: 30 },
-      { name: '212', code: 'R-212', type: 'کلاس', floor: 1, capacity: 30 },
-      // طبقه دوم (کلاس‌های تئوری)
-      { name: '301', code: 'R-301', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '302', code: 'R-302', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '303', code: 'R-303', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '304', code: 'R-304', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '305', code: 'R-305', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '306', code: 'R-306', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '307', code: 'R-307', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '308', code: 'R-308', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '309', code: 'R-309', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '310', code: 'R-310', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '311', code: 'R-311', type: 'کلاس', floor: 2, capacity: 30 },
-      { name: '312', code: 'R-312', type: 'کلاس', floor: 2, capacity: 30 },
-      // کارگاه‌های مکانیک خودرو و صنایع فلزی
-      { name: 'کارگاه سیستم مولد قدرت', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه سرویس و نگهداری', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه سیستم تعلیق و جلوبندی', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه سیستم انتقال قدرت', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه سیستم سوخت و جرقه', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه سیستم برق خودرو', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه نقشه‌کشی (سایت رایانه‌ای)', type: 'کارگاه', floor: null, capacity: 20 },
-      // کارگاه‌های الکتروتکنیک و الکترونیک
-      { name: 'کارگاه الکتروتکنیک 1', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه الکتروتکنیک 2', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه الکتروتکنیک 3', type: 'کارگاه', floor: null, capacity: 20 },
-      // کارگاه‌های تأسیسات و ماشین‌ابزار
-      { name: 'کارگاه تأسیسات 1', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه تأسیسات 2', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه تأسیسات 3', type: 'کارگاه', floor: null, capacity: 20 },
-      // کارگاه‌های صنایع چوب و عمران
-      { name: 'کارگاه صنایع چوب 1', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه صنایع چوب 2', type: 'کارگاه', floor: null, capacity: 20 },
-      { name: 'کارگاه صنایع چوب 3', type: 'کارگاه', floor: null, capacity: 20 },
-      // ورزشی
-      { name: 'سالن ورزشی', type: 'سالن ورزشی', floor: null, capacity: 100 },
-      { name: 'زمین ورزشی', type: 'زمین ورزشی', floor: null, capacity: 100 },
-    ];
-
-    let locationsCreatedCount = 0;
-    for (const locData of locationsData) {
-      const [, created] = await Location.findOrCreate({
-        where: { name: locData.name, buildingId: building.id },
-        defaults: { ...locData, buildingId: building.id, isActive: true }
-      });
-      if (created) locationsCreatedCount++;
-    }
-    console.log(`✅ مکان‌ها: ${locationsCreatedCount} جدید، ${locationsData.length - locationsCreatedCount} از قبل موجود`);
-
     console.log('\n🎉 seed فاز ۲ با موفقیت تمام شد!\n');
 
     // خلاصه
     const totals = {
       semesters: await Semester.count(),
-      buildings: await Building.count(),
       fields: await Field.count(),
       periods: await Period.count(),
-      locations: await Location.count(),
     };
     console.log('📊 خلاصه داده‌های موجود در دیتابیس:');
     console.table(totals);

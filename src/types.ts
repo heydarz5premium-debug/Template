@@ -256,21 +256,34 @@ export type UserRole = 'admin' | 'principal' | 'vice_principal' | 'teacher' | 's
 
 export interface User {
   id: string;
-  username: string;
+  // ⭐ فیلدهای جدید: نام و نام خانوادگی جدا
+  firstName: string;
+  lastName: string;
+  
+  // فیلدهای موجود (حفظ شده)
+  username?: string;
   password?: string;
-  role: UserRole;
+  role?: UserRole;
   additionalRoles?: UserRole[];
   activeRole?: UserRole;
   availableRoles?: UserRole[];
-  name: string;
+  nationalId: string;
   email?: string;
   phone?: string;
-  nationalId?: string;
   relatedId?: string;
   isActive?: boolean;
+  
+  // ⭐ فیلد مجازی برای سازگاری با کدهای قدیمی
+  name?: string;
+  
+  // پروفایل‌های تخصصی
   studentProfile?: any;
   teacherProfile?: any;
   parentProfile?: any;
+  
+  // فیلدهای زمانی
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 // ============ PageType ============

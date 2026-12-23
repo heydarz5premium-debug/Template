@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { usersAPI, userRolesAPI, rolesAPI, subRolesAPI } from '../../api/services';
+import UserFormModal from '../modals/UserFormModal';
 
 interface UserListPanelProps {
   selectedUserId: string | null;
   onSelectUser: (user: any) => void;
 }
 
-// نگاشت رنگ‌های تأییدشده برای Badge‌های نقش
 const roleBadgeStyles: Record<string, { bg: string; text: string; border: string; dot: string }> = {
   admin: { bg: 'bg-red-100', text: 'text-red-700', border: 'border-red-200', dot: 'bg-red-500' },
   principal: { bg: 'bg-purple-100', text: 'text-purple-700', border: 'border-purple-200', dot: 'bg-purple-500' },
@@ -15,7 +15,6 @@ const roleBadgeStyles: Record<string, { bg: string; text: string; border: string
   parent: { bg: 'bg-orange-100', text: 'text-orange-700', border: 'border-orange-200', dot: 'bg-orange-500' },
 };
 
-// نگاشت برچسب فارسی نقش‌ها
 const roleLabels: Record<string, string> = {
   admin: 'مدیر ارشد',
   principal: 'مدیر هنرستان',
@@ -24,7 +23,6 @@ const roleLabels: Record<string, string> = {
   parent: 'والدین',
 };
 
-// نگاشت برچسب فارسی زیرنقش‌ها (برای نمایش در Badge دوم)
 const subRoleLabels: Record<string, string> = {
   'مدیر ارشد': 'مدیر ارشد',
   'مدیر هنرستان': 'مدیر هنرستان',
@@ -53,14 +51,16 @@ const UserListPanel: React.FC<UserListPanelProps> = ({ selectedUserId, onSelectU
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
+  
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<any>(null);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // دریافت داده‌های اولیه - با مقاومت در برابر خطا
   useEffect(() => {
     const fetchData = async () => {
       try {
         setLoading(true);
         
-        // استفاده از Promise.allSettled برای مقاومت در برابر خطای تک‌تک درخواست‌ها
         const [usersRes, rolesRes, subRolesRes, userRolesRes] = await Promise.allSettled([
           usersAPI.getAll(),
           rolesAPI.getAll(),
@@ -68,31 +68,21 @@ const UserListPanel: React.FC<UserListPanelProps> = ({ selectedUserId, onSelectU
           userRolesAPI.getAll(),
         ]);
 
-        // استخراج داده‌ها با بررسی موفقیت هر درخواست
         const users = usersRes.status === 'fulfilled' ? (usersRes.value.data || []) : [];
         const roles = rolesRes.status === 'fulfilled' ? (rolesRes.value.data || []) : [];
         const subRoles = subRolesRes.status === 'fulfilled' ? (subRolesRes.value.data || []) : [];
         const userRoles = userRolesRes.status === 'fulfilled' ? (userRolesRes.value.data || []) : [];
 
-        // لاگ خطاها برای دیباگ
-        if (usersRes.status === 'rejected') console.error('❌ خطا در دریافت کاربران:', usersRes.reason);
-        if (rolesRes.status === 'rejected') console.error('❌ خطا در دریافت نقش‌ها:', rolesRes.reason);
-        if (subRolesRes.status === 'rejected') console.error('❌ خطا در دریافت زیرنقش‌ها:', subRolesRes.reason);
-        if (userRolesRes.status === 'rejected') console.error('❌ خطا در دریافت نقش‌های کاربران:', userRolesRes.reason);
-
         setUsers(users);
 
-        // ساخت نقشه‌ی roles
         const rMap: Record<string, any> = {};
         roles.forEach((r: any) => { rMap[r.id] = r; });
         setRolesMap(rMap);
 
-        // ساخت نقشه‌ی subRoles
         const srMap: Record<string, any> = {};
         subRoles.forEach((sr: any) => { srMap[sr.id] = sr; });
         setSubRolesMap(srMap);
 
-        // گروه‌بندی userRoles بر اساس userId
         const urMap: Record<string, any[]> = {};
         userRoles.forEach((ur: any) => {
           if (!urMap[ur.userId]) urMap[ur.userId] = [];
@@ -110,32 +100,38 @@ const UserListPanel: React.FC<UserListPanelProps> = ({ selectedUserId, onSelectU
     fetchData();
   }, []);
 
-  // فیلتر کردن کاربران - نسخه اصلاح‌شده بر اساس userRoles
+  const showMessage = (type: 'success' | 'error', text: string) => {
+    setMessage({ type, text });
+    setTimeout(() => setMessage(null), 4000);
+  };
+
   const filteredUsers = users.filter((user) => {
-    // فیلتر جستجو
     if (search) {
       const s = search.toLowerCase();
-      const matchName = user.name?.toLowerCase().includes(s);
+      const matchName = user.firstName?.toLowerCase().includes(s) || user.lastName?.toLowerCase().includes(s);
       const matchNationalId = user.nationalId?.includes(s);
       const matchPhone = user.phone?.includes(s);
       if (!matchName && !matchNationalId && !matchPhone) return false;
     }
 
-    // فیلتر وضعیت
     if (statusFilter === 'active' && !user.isActive) return false;
     if (statusFilter === 'inactive' && user.isActive) return false;
 
-    // ⭐ فیلتر نقش - بر اساس userRoles (نه user.role)
     if (roleFilter) {
+      // ابتدا بررسی userRolesMap
       const userRoles = userRolesMap[user.id] || [];
       const activeRoles = userRoles.filter((ur) => ur.isActive);
       
-      // بررسی آیا کاربر حداقل یک نقش فعال با نام مورد نظر دارد
       const hasMatchingRole = activeRoles.some((ur) => {
         const role = rolesMap[ur.roleId];
         if (!role) return false;
         return role.name === roleFilter;
       });
+      
+      // ⭐ Fallback: اگر userRolesMap خالی بود، از user.role استفاده کن
+      if (!hasMatchingRole && user.role === roleFilter) {
+        return true;
+      }
       
       if (!hasMatchingRole) return false;
     }
@@ -143,12 +139,20 @@ const UserListPanel: React.FC<UserListPanelProps> = ({ selectedUserId, onSelectU
     return true;
   });
 
-  // تابع کمکی: استخراج Badge‌های نقش برای یک کاربر
-  const getUserRoleBadges = (userId: string) => {
-    const userRoles = userRolesMap[userId] || [];
+  // ⭐ تابع اصلاح‌شده: نمایش نقش‌ها با fallback
+  const getUserRoleBadges = (user: any) => {
+    const userRoles = userRolesMap[user.id] || [];
     const activeRoles = userRoles.filter((ur) => ur.isActive);
 
-    if (activeRoles.length === 0) return [];
+    // اگر userRolesMap خالی بود، از user.role استفاده کن
+    if (activeRoles.length === 0 && user.role) {
+      return [{
+        roleName: user.role,
+        roleLabel: roleLabels[user.role] || user.role,
+        subRoleName: null,
+        subRoleLabel: null,
+      }];
+    }
 
     return activeRoles.map((ur) => {
       const role = rolesMap[ur.roleId];
@@ -162,7 +166,6 @@ const UserListPanel: React.FC<UserListPanelProps> = ({ selectedUserId, onSelectU
     });
   };
 
-  // تابع کمکی: رنگ آواتار بر اساس حرف اول نام
   const getAvatarColor = (name: string) => {
     const colors = [
       'from-blue-500 to-indigo-600',
@@ -176,29 +179,88 @@ const UserListPanel: React.FC<UserListPanelProps> = ({ selectedUserId, onSelectU
     return colors[index];
   };
 
+  const handleAddUser = () => {
+    setEditingUser(null);
+    setIsFormOpen(true);
+  };
+
+  const handleEditUser = (user: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingUser(user);
+    setIsFormOpen(true);
+  };
+
+  const handleFormSuccess = () => {
+    setIsFormOpen(false);
+    setEditingUser(null);
+    usersAPI.getAll().then(res => {
+      setUsers(res.data || []);
+    });
+    showMessage('success', editingUser ? 'کاربر با موفقیت ویرایش شد' : 'کاربر جدید با موفقیت ایجاد شد');
+  };
+
+  const handleToggleStatus = async (user: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const action = user.isActive ? 'غیرفعال' : 'فعال';
+    if (!confirm(`آیا از ${action} کردن کاربر "${user.firstName} ${user.lastName}" مطمئن هستید؟`)) return;
+    
+    try {
+      await usersAPI.updateStatus(user.id, !user.isActive);
+      setUsers(users.map(u => u.id === user.id ? { ...u, isActive: !u.isActive } : u));
+      showMessage('success', `کاربر ${action} شد`);
+    } catch (err: any) {
+      showMessage('error', err.response?.data?.message || 'خطا در تغییر وضعیت');
+    }
+  };
+
+  const handleDeleteUser = async (user: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!confirm(`آیا از حذف کاربر "${user.firstName} ${user.lastName}" مطمئن هستید؟ این عملیات غیرقابل بازگشت است.`)) return;
+    
+    try {
+      await usersAPI.delete(user.id);
+      setUsers(users.filter(u => u.id !== user.id));
+      if (selectedUserId === user.id) {
+        onSelectUser(null as any);
+      }
+      showMessage('success', 'کاربر با موفقیت حذف شد');
+    } catch (err: any) {
+      showMessage('error', err.response?.data?.message || 'خطا در حذف کاربر');
+    }
+  };
+
   return (
     <aside className="w-full lg:w-[35%] xl:w-[30%] flex flex-col bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden h-full">
       {/* هدر پنل */}
-      <div className="p-4 border-b border-slate-100 bg-gradient-to-l from-slate-50 to-white flex-shrink-0">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-bold text-slate-800 flex items-center gap-2">
+      <div className="p-3 border-b border-slate-100 bg-gradient-to-l from-slate-50 to-white flex-shrink-0">
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="font-bold text-slate-800 flex items-center gap-2 text-sm">
             <i className="fas fa-users-cog text-blue-500"></i>
             <span>کاربران سامانه</span>
           </h2>
-          <span className="text-xs text-slate-500 bg-slate-100 px-2 py-1 rounded-full">
+          <span className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
             {filteredUsers.length} نفر
           </span>
         </div>
 
+        {/* دکمه افزودن کاربر جدید */}
+        <button
+          onClick={handleAddUser}
+          className="w-full mb-2 flex items-center justify-center gap-2 px-3 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition shadow-sm text-xs font-medium"
+        >
+          <i className="fas fa-user-plus"></i>
+          <span>افزودن کاربر جدید</span>
+        </button>
+
         {/* جستجو */}
-        <div className="relative mb-3">
-          <i className="fas fa-search absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+        <div className="relative mb-2">
+          <i className="fas fa-search absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="جستجو: نام، کد ملی، تماس..."
-            className="w-full pr-9 pl-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
+            placeholder="جستجو..."
+            className="w-full pr-8 pl-2 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
           />
         </div>
 
@@ -207,7 +269,7 @@ const UserListPanel: React.FC<UserListPanelProps> = ({ selectedUserId, onSelectU
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="px-2 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+            className="px-2 py-1 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
           >
             <option value="">همه نقش‌ها</option>
             {Object.entries(roleLabels).map(([key, label]) => (
@@ -217,7 +279,7 @@ const UserListPanel: React.FC<UserListPanelProps> = ({ selectedUserId, onSelectU
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-2 py-1.5 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+            className="px-2 py-1 text-xs border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
           >
             <option value="">همه وضعیت‌ها</option>
             <option value="active">فعال</option>
@@ -226,89 +288,128 @@ const UserListPanel: React.FC<UserListPanelProps> = ({ selectedUserId, onSelectU
         </div>
       </div>
 
-      {/* لیست کاربران */}
-      <div className="flex-1 overflow-y-auto">
+      {/* نمایش پیام */}
+      {message && (
+        <div className={`mx-3 mt-2 rounded-lg p-2 flex items-center gap-2 text-xs ${
+          message.type === 'success' 
+            ? 'bg-emerald-50 border border-emerald-200 text-emerald-700' 
+            : 'bg-red-50 border border-red-200 text-red-700'
+        }`}>
+          <i className={`fas ${message.type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'}`}></i>
+          <span className="flex-1">{message.text}</span>
+          <button onClick={() => setMessage(null)} className="hover:opacity-70">
+            <i className="fas fa-times"></i>
+          </button>
+        </div>
+      )}
+
+      {/* لیست کارت‌های کاربران */}
+      <div className="flex-1 overflow-y-auto p-3">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-3"></div>
-            <p className="text-sm text-slate-500">در حال بارگذاری...</p>
+          <div className="flex flex-col items-center justify-center py-16">
+            <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-2"></div>
+            <p className="text-xs text-slate-500">در حال بارگذاری...</p>
           </div>
         ) : filteredUsers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
-            <i className="fas fa-user-slash text-4xl text-slate-300 mb-3"></i>
-            <p className="text-sm text-slate-500">کاربری یافت نشد</p>
-            <p className="text-xs text-slate-400 mt-1">فیلترها را تغییر دهید</p>
+          <div className="flex flex-col items-center justify-center py-16 px-3 text-center">
+            <i className="fas fa-user-slash text-3xl text-slate-300 mb-2"></i>
+            <p className="text-xs text-slate-500">کاربری یافت نشد</p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="space-y-2">
             {filteredUsers.map((user) => {
-              const badges = getUserRoleBadges(user.id);
+              const badges = getUserRoleBadges(user);
               const isSelected = selectedUserId === user.id;
 
               return (
-                <button
+                <div
                   key={user.id}
                   onClick={() => onSelectUser(user)}
-                  className={`w-full p-4 text-right transition-all duration-150 hover:bg-blue-50/50 ${
+                  className={`bg-white border rounded-lg p-2.5 cursor-pointer transition-all duration-200 hover:shadow-md ${
                     isSelected
-                      ? 'bg-blue-50 border-r-4 border-r-blue-500'
-                      : 'border-r-4 border-r-transparent'
+                      ? 'border-blue-500 shadow-md ring-2 ring-blue-200'
+                      : 'border-slate-200 hover:border-blue-300'
                   }`}
                 >
-                  <div className="flex items-start gap-3">
-                    {/* آواتار */}
-                    <div className={`w-11 h-11 rounded-full bg-gradient-to-br ${getAvatarColor(user.name)} flex items-center justify-center text-white font-bold text-lg flex-shrink-0 shadow-sm`}>
-                      {user.name?.[0] || '?'}
+                  {/* هدر کارت: آواتار + نام + وضعیت */}
+                  <div className="flex items-center gap-2 mb-2">
+                    <div className={`w-9 h-9 rounded-full bg-gradient-to-br ${getAvatarColor(user.firstName)} flex items-center justify-center text-white font-bold text-sm flex-shrink-0 shadow-sm`}>
+                      {user.firstName?.[0] || '?'}
                     </div>
-
-                    {/* اطلاعات کاربر */}
                     <div className="flex-1 min-w-0">
-                      {/* نام و وضعیت */}
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <h3 className={`font-bold text-sm truncate ${isSelected ? 'text-blue-900' : 'text-slate-800'}`}>
-                          {user.name}
+                      <div className="flex items-center justify-between gap-1">
+                        <h3 className={`font-bold text-xs truncate ${isSelected ? 'text-blue-900' : 'text-slate-800'}`}>
+                          {user.firstName} {user.lastName}
                         </h3>
-                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium flex-shrink-0 ${
-                          user.isActive
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-red-50 text-red-700'
-                        }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${user.isActive ? 'bg-emerald-500' : 'bg-red-500'}`}></span>
-                          {user.isActive ? 'فعال' : 'غیرفعال'}
-                        </span>
+                        <span className={`w-2 h-2 rounded-full flex-shrink-0 ${user.isActive ? 'bg-emerald-500' : 'bg-red-500'}`}></span>
                       </div>
-
-                      {/* کد ملی */}
-                      <p className="text-xs text-slate-500 font-mono mb-2">{user.nationalId}</p>
-
-                      {/* Badge‌های نقش */}
-                      <div className="flex flex-wrap gap-1">
-                        {badges.length === 0 ? (
-                          <span className="text-[10px] text-slate-400 italic">بدون نقش</span>
-                        ) : (
-                          badges.map((badge, idx) => {
-                            const style = roleBadgeStyles[badge.roleName] || roleBadgeStyles.staff;
-                            return (
-                              <span
-                                key={idx}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${style.bg} ${style.text} ${style.border}`}
-                                title={badge.subRoleLabel ? `${badge.roleLabel} → ${badge.subRoleLabel}` : badge.roleLabel}
-                              >
-                                <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`}></span>
-                                <span>{badge.subRoleLabel || badge.roleLabel}</span>
-                              </span>
-                            );
-                          })
-                        )}
-                      </div>
+                      <p className="text-[10px] text-slate-500 font-mono mt-0.5">{user.nationalId}</p>
                     </div>
                   </div>
-                </button>
+
+                  {/* Badge‌های نقش */}
+                  <div className="flex flex-wrap gap-1 mb-2">
+                    {badges.length === 0 ? (
+                      <span className="text-[10px] text-slate-400 italic">بدون نقش</span>
+                    ) : (
+                      badges.map((badge, idx) => {
+                        const style = roleBadgeStyles[badge.roleName] || roleBadgeStyles.staff;
+                        return (
+                          <span
+                            key={idx}
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium border ${style.bg} ${style.text} ${style.border}`}
+                            title={badge.subRoleLabel ? `${badge.roleLabel} → ${badge.subRoleLabel}` : badge.roleLabel}
+                          >
+                            <span className={`w-1 h-1 rounded-full ${style.dot}`}></span>
+                            <span>{badge.subRoleLabel || badge.roleLabel}</span>
+                          </span>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* دکمه‌های عملیات (فقط آیکون) */}
+                  <div className="flex gap-1 pt-2 border-t border-slate-100">
+                    <button
+                      onClick={(e) => handleToggleStatus(user, e)}
+                      className={`flex-1 flex items-center justify-center py-1 rounded transition text-xs ${
+                        user.isActive
+                          ? 'bg-orange-50 text-orange-600 hover:bg-orange-100'
+                          : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
+                      }`}
+                      title={user.isActive ? 'غیرفعال کردن' : 'فعال کردن'}
+                    >
+                      <i className={`fas ${user.isActive ? 'fa-ban' : 'fa-check'}`}></i>
+                    </button>
+                    <button
+                      onClick={(e) => handleEditUser(user, e)}
+                      className="flex-1 flex items-center justify-center py-1 bg-blue-50 text-blue-600 rounded hover:bg-blue-100 transition text-xs"
+                      title="ویرایش"
+                    >
+                      <i className="fas fa-edit"></i>
+                    </button>
+                    <button
+                      onClick={(e) => handleDeleteUser(user, e)}
+                      className="flex-1 flex items-center justify-center py-1 bg-red-50 text-red-600 rounded hover:bg-red-100 transition text-xs"
+                      title="حذف"
+                    >
+                      <i className="fas fa-trash"></i>
+                    </button>
+                  </div>
+                </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {/* مودال فرم کاربر */}
+      <UserFormModal
+        isOpen={isFormOpen}
+        onClose={() => { setIsFormOpen(false); setEditingUser(null); }}
+        onSuccess={handleFormSuccess}
+        user={editingUser}
+      />
     </aside>
   );
 };

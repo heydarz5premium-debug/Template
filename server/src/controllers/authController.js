@@ -166,7 +166,8 @@ exports.register = async (req, res, next) => {
     const user = await User.create({
       nationalId,
       password,
-      name,
+      firstName: name.split(' ')[0] || name,
+      lastName: name.split(' ').slice(1).join(' ') || '',
       email,
       phone,
       role: role || 'student',

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { userRolesAPI, rolesAPI, subRolesAPI, usersAPI } from '../api/services';
+import { usersAPI, userRolesAPI, rolesAPI, subRolesAPI } from '../api/services';
 import UserListPanel from './personnel/UserListPanel';
 import UserDetailsPanel from './personnel/UserDetailsPanel';
 import UserRoleFormModal from './modals/UserRoleFormModal';
@@ -50,7 +50,7 @@ const PersonnelPage: React.FC = () => {
     } else {
       setUserRoles([]);
     }
-  }, [selectedUser?.id]); // ⬅️ فقط به id وابسته است تا از اجرای مکرر جلوگیری شود
+  }, [selectedUser?.id]); // فقط به id وابسته است
 
   // ⭐ ۳. تابع جدید برای بارگذاری جزئیات کامل کاربر (شامل پروفایل‌های تخصصی)
   const handleSelectUser = async (user: any) => {
@@ -142,7 +142,7 @@ const PersonnelPage: React.FC = () => {
         {/* ستون راست: لیست کاربران */}
         <UserListPanel 
           selectedUserId={selectedUser?.id || null}
-          onSelectUser={handleSelectUser} // ⬅️ تغییر از setSelectedUser به handleSelectUser
+          onSelectUser={handleSelectUser} // ⬅️ تغییر کلیدی: استفاده از handleSelectUser
         />
         
         {/* ستون چپ: جزئیات کاربر انتخاب‌شده */}
